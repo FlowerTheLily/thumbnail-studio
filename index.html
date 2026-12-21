@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b0c0f">
+  <title>Thumbnail Studio</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <header class="brand">
+        <img class="brand-icon" src="./icons/favicon-32.png" alt="" width="20" height="20">
+        <span class="brand-name">Thumbnail Studio</span>
+        <span class="brand-res">1920×1080</span>
+      </header>
+
+      <section class="panel-section">
+        <div class="section-head">
+          <span class="section-label">Source</span>
+          <span class="kbd-hint">Ctrl+V</span>
+        </div>
+        <div class="btn-row">
+          <button type="button" class="btn secondary" id="btnBrowseImg">Image</button>
+          <button type="button" class="btn secondary" id="btnPaste">Paste</button>
+          <button type="button" class="btn secondary" id="btnBrowseVid">Video</button>
+        </div>
+        <input type="file" id="inputImg" accept="image/*" hidden>
+        <input type="file" id="inputVid" accept="video/*,.mkv,.mov,.mp4,.webm" hidden>
+      </section>
+
+      <section class="panel-section">
+        <div class="section-head">
+          <span class="section-label">Transform</span>
+          <div class="readouts">
+            <span id="readScale">100%</span>
+            <span class="sep">/</span>
+            <span id="readAngle">0°</span>
+          </div>
+        </div>
+        <div class="btn-grid-3">
+          <button type="button" class="btn secondary" id="btnFit" title="Fill 1920x1080 frame">Fit</button>
+          <button type="button" class="btn secondary" id="btnHideUi" title="Zoom 22% to crop HUD edges">Hide UI</button>
+          <button type="button" class="btn secondary" id="btnReset" title="Reset position scale and rotation">Reset</button>
+        </div>
+        <div class="btn-grid-3">
+          <button type="button" class="btn secondary" id="btnRotL" title="Rotate 90 degrees left">−90°</button>
+          <button type="button" class="btn secondary" id="btnRotR" title="Rotate 90 degrees right">+90°</button>
+          <button type="button" class="btn toggle active" id="btnHandles" title="Toggle transform handles">Handles</button>
+        </div>
+      </section>
+
+      <section class="panel-section">
+        <div class="section-head">
+          <span class="section-label">Episode Stamp</span>
+          <button type="button" class="link-btn" id="btnEditTags">Edit tags</button>
+        </div>
+        <div class="tag-list" id="tagList"></div>
+        <div class="tag-editor" id="tagEditor" hidden>
+          <div class="tag-add-row">
+            <input type="text" id="inputNewTag" maxlength="16" placeholder="New tag e.g. GI">
+            <button type="button" class="btn secondary" id="btnAddTag">Add</button>
+          </div>
+          <div class="tag-manage-list" id="tagManageList"></div>
+        </div>
+        <div class="ep-row">
+          <div class="ep-input-wrap">
+            <span class="ep-hash">#</span>
+            <input type="text" id="inputEp" inputmode="numeric" placeholder="None" autocomplete="off">
+          </div>
+          <button type="button" class="btn secondary ep-plus" id="btnEpPlus" title="Increment episode number">+1</button>
+        </div>
+        <label class="check-row">
+          <input type="checkbox" id="chkAutoPlus">
+          <span>Auto +1 after download</span>
+        </label>
+      </section>
+
+      <section class="panel-section">
+        <div class="section-head">
+          <span class="section-label">Preview</span>
+          <button type="button" class="btn toggle compact" id="btnYtGuide">YT Guide</button>
+        </div>
+        <div class="mini-wrap">
+          <canvas id="miniCanvas" width="168" height="94"></canvas>
+          <span class="mini-meta">168px sidebar check</span>
+        </div>
+      </section>
+
+      <section class="panel-section export-section">
+        <div class="section-head">
+          <span class="section-label">Export</span>
+          <span class="size-est" id="sizeEst">—</span>
+        </div>
+        <div class="filename-box" id="filenamePreview">thumbnail.jpg</div>
+        <div class="export-actions">
+          <button type="button" class="btn primary" id="btnDownload" disabled>Download JPG <span class="btn-kbd">Ctrl+S</span></button>
+          <button type="button" class="btn secondary" id="btnCopy" disabled title="Copy 1920x1080 PNG to clipboard">Copy</button>
+        </div>
+      </section>
+    </aside>
+
+    <main class="stage" id="stage">
+      <div class="canvas-wrap" id="canvasWrap">
+        <canvas id="mainCanvas"></canvas>
+        <div class="video-layer" id="videoLayer" hidden>
+          <video id="videoEl" playsinline preload="metadata"></video>
+        </div>
+        <div class="empty-state" id="emptyState">
+          <div class="empty-title">Drop an image or video</div>
+          <div class="empty-sub">Paste anywhere with Ctrl+V · PNG, JPG, WebP, MP4, WebM, MOV, MKV</div>
+        </div>
+        <div class="drop-overlay" id="dropOverlay" hidden>
+          <span>Drop image or video</span>
+        </div>
+        <div class="stage-status" id="stageStatus"></div>
+      </div>
+
+      <div class="video-dock" id="videoDock" hidden>
+        <div class="video-controls">
+          <button type="button" class="btn secondary compact" id="btnVidPlay">Play</button>
+          <button type="button" class="btn secondary compact" id="btnVidPrev" title="Previous frame Left arrow">−1f</button>
+          <button type="button" class="btn secondary compact" id="btnVidNext" title="Next frame Right arrow">+1f</button>
+          <input type="range" id="vidSeek" min="0" max="1000" value="0" step="1">
+          <span class="vid-time" id="vidTime">00:00 / 00:00</span>
+          <button type="button" class="btn primary compact" id="btnGrabFrame">Grab Frame</button>
+          <button type="button" class="btn secondary compact" id="btnVidToggle" hidden>View Canvas</button>
+          <button type="button" class="btn secondary compact" id="btnVidClose" title="Close video">×</button>
+        </div>
+        <div class="video-note" id="videoNote">
+          Chrome and Firefox can slightly darken frames grabbed from video. Use VLC + Ctrl+V for exact color.
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
