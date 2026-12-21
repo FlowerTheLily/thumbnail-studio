@@ -1,7 +1,6 @@
 const FRAME_W = 1920;
 const FRAME_H = 1080;
 const MAX_EXPORT_BYTES = 2 * 1024 * 1024;
-const STORAGE_KEY = 'thumbnail_studio_state_v1';
 const ROTATE_CURSOR = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 12a9 9 0 1 1-3-6.7'/%3E%3Cpolyline points='21 3 21 9 15 9'/%3E%3C/svg%3E\") 12 12, crosshair";
 
 const $ = (s) => document.querySelector(s);
@@ -46,35 +45,6 @@ let snapGuides = { v: null, h: null };
 let toastTimer = null;
 let estTimer = null;
 let dragDepth = 0;
-
-// persistent app state for episode number
-const store = loadStore();
-
-function loadStore() {
-  const fallback = {
-    episode: '',
-    autoPlus: false
-  };
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return fallback;
-    const parsed = JSON.parse(raw);
-    return {
-      episode: typeof parsed.episode === 'string' ? parsed.episode : '',
-      autoPlus: Boolean(parsed.autoPlus)
-    };
-  } catch {
-    return fallback;
-  }
-}
-
-function saveStore() {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
-  } catch {
-    // ignore storage errors in private mode
-  }
-}
 
 function toast(msg, duration = 3600) {
   const el = $('#toast');
@@ -1021,34 +991,11 @@ async function grabCurrentVideoFrame() {
 
 $('#btnGrabFrame').addEventListener('click', grabCurrentVideoFrame);
 
-// episode number controls
+// episode number input
 
-function incrementEpisode() {
-  const raw = $('#inputEp').value.trim();
-  const num = parseInt(raw, 10);
-  const next = Number.isFinite(num) ? String(num + 1) : '1';
-  $('#inputEp').value = next;
-  store.episode = next;
-  saveStore();
-  updateFilename();
+$('#inputEp').addEventListener('input', () => {
   draw();
   scheduleEstimate();
-}
-
-$('#inputEp').addEventListener('input', (e) => {
-  store.episode = e.target.value.trim();
-  saveStore();
-  updateFilename();
-  draw();
-  scheduleEstimate();
-});
-
-$('#btnEpPlus').addEventListener('click', incrementEpisode);
-
-$('#chkAutoPlus').checked = store.autoPlus;
-$('#chkAutoPlus').addEventListener('change', (e) => {
-  store.autoPlus = e.target.checked;
-  saveStore();
 });
 
 // export jpeg under 2 mb and copy png to clipboard
@@ -1127,10 +1074,6 @@ async function downloadJpeg() {
 
   $('#sizeEst').textContent = `${formatBytes(blob.size)} · Q${Math.round(quality * 100)}`;
   toast(`Saved ${filename} (${formatBytes(blob.size)})`);
-
-  if (store.autoPlus && getEpisodeText()) {
-    incrementEpisode();
-  }
 }
 
 async function copyPngToClipboard() {
@@ -1302,7 +1245,6 @@ new ResizeObserver(() => draw()).observe($('#canvasWrap'));
 
 // initial ui sync
 
-$('#inputEp').value = store.episode;
 updateFilename();
 updateReadouts();
 draw();

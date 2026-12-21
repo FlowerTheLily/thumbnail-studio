@@ -230,13 +230,7 @@ body {
 
 /* episode controls */
 
-.ep-row {
-  display: flex;
-  gap: 6px;
-}
-
 .ep-input-wrap {
-  flex: 1;
   display: flex;
   align-items: center;
   background: var(--bg);
@@ -266,27 +260,6 @@ body {
   font-weight: 600;
   padding: 6px 0;
   outline: 0;
-}
-
-.ep-plus {
-  min-width: 48px;
-  font-family: var(--mono);
-  font-weight: 600;
-}
-
-.check-row {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  color: var(--muted);
-  font-size: 12px;
-  cursor: pointer;
-  user-select: none;
-}
-
-.check-row input {
-  accent-color: var(--accent);
-  cursor: pointer;
 }
 
 /* mini sidebar preview */
