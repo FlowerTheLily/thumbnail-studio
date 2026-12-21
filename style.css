@@ -228,128 +228,7 @@ body {
   gap: 6px;
 }
 
-.link-btn {
-  background: none;
-  border: 0;
-  color: var(--muted);
-  font-size: 11.5px;
-  cursor: pointer;
-  padding: 0;
-}
-
-.link-btn:hover {
-  color: var(--text);
-}
-
-/* game tags and episode controls */
-
-.tag-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-}
-
-.tag-btn {
-  appearance: none;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  color: var(--muted);
-  font-family: var(--sans);
-  font-size: 12px;
-  font-weight: 600;
-  padding: 4px 9px;
-  cursor: pointer;
-  transition: background 0.12s, border-color 0.12s, color 0.12s;
-}
-
-.tag-btn:hover {
-  color: var(--text);
-  border-color: var(--border-strong);
-}
-
-.tag-btn.active {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  color: var(--text);
-}
-
-.tag-editor {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding-top: 4px;
-}
-
-.tag-editor[hidden] {
-  display: none;
-}
-
-.tag-add-row {
-  display: flex;
-  gap: 6px;
-}
-
-.tag-add-row input {
-  flex: 1;
-  min-width: 0;
-  background: var(--bg);
-  border: 1px solid var(--border-strong);
-  border-radius: 5px;
-  color: var(--text);
-  padding: 5px 8px;
-  font-size: 12px;
-  outline: 0;
-}
-
-.tag-add-row input:focus {
-  border-color: var(--accent);
-}
-
-.tag-manage-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.tag-manage-row {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.tag-manage-row input {
-  flex: 1;
-  min-width: 0;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  color: var(--text);
-  padding: 3px 6px;
-  font-size: 12px;
-  outline: 0;
-}
-
-.tag-manage-row input:focus {
-  border-color: var(--accent);
-}
-
-.tag-del {
-  background: none;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  color: var(--muted);
-  width: 24px;
-  height: 24px;
-  cursor: pointer;
-  font-size: 13px;
-  line-height: 1;
-}
-
-.tag-del:hover {
-  border-color: var(--danger);
-  color: var(--danger);
-}
+/* episode controls */
 
 .ep-row {
   display: flex;
@@ -567,6 +446,56 @@ body {
   color: var(--muted);
   pointer-events: none;
   user-select: none;
+}
+
+/* workspace view zoom bar */
+
+.view-zoom-bar {
+  position: absolute;
+  right: 12px;
+  bottom: 10px;
+  display: inline-flex;
+  align-items: center;
+  background: var(--panel);
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  overflow: hidden;
+  z-index: 5;
+}
+
+.vz-btn,
+.vz-val {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  height: 26px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.vz-btn {
+  width: 26px;
+  font-size: 14px;
+}
+
+.vz-val {
+  min-width: 48px;
+  padding: 0 6px;
+  color: var(--muted);
+  border-left: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  font-variant-numeric: tabular-nums;
+}
+
+.vz-btn:hover,
+.vz-val:hover {
+  background: var(--surface-hover);
+  color: var(--text);
 }
 
 /* video scrubber dock */

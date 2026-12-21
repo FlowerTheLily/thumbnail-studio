@@ -40,20 +40,19 @@ const view = {
 
 let showHandles = true;
 let showYtGuide = false;
+let viewZoom = 1;
 let drag = null;
 let snapGuides = { v: null, h: null };
 let toastTimer = null;
 let estTimer = null;
 let dragDepth = 0;
 
-// persistent app state for game tags and episode numbers
+// persistent app state for episode number
 const store = loadStore();
 
 function loadStore() {
   const fallback = {
-    tags: ['HSR', 'ZZZ', 'WuWa'],
-    activeTag: 'HSR',
-    episodes: { HSR: '1', ZZZ: '1', WuWa: '1', '': '' },
+    episode: '',
     autoPlus: false
   };
   try {
@@ -61,9 +60,7 @@ function loadStore() {
     if (!raw) return fallback;
     const parsed = JSON.parse(raw);
     return {
-      tags: Array.isArray(parsed.tags) && parsed.tags.length ? parsed.tags : fallback.tags,
-      activeTag: typeof parsed.activeTag === 'string' ? parsed.activeTag : fallback.activeTag,
-      episodes: parsed.episodes && typeof parsed.episodes === 'object' ? parsed.episodes : fallback.episodes,
+      episode: typeof parsed.episode === 'string' ? parsed.episode : '',
       autoPlus: Boolean(parsed.autoPlus)
     };
   } catch {
@@ -470,7 +467,7 @@ function draw() {
   const availW = Math.max(100, view.w - pad * 2);
   const availH = Math.max(100, view.h - pad * 2);
   const fitRatio = showHandles ? 0.84 : 0.96;
-  view.k = Math.min(availW / FRAME_W, availH / FRAME_H) * fitRatio;
+  view.k = Math.min(availW / FRAME_W, availH / FRAME_H) * fitRatio * viewZoom;
   const fw = FRAME_W * view.k;
   const fh = FRAME_H * view.k;
   view.ox = (view.w - fw) / 2;
@@ -771,11 +768,22 @@ function endDrag() {
 mainCanvas.addEventListener('pointerup', endDrag);
 mainCanvas.addEventListener('pointercancel', endDrag);
 
-// scroll wheel zoom toward mouse cursor
+// scroll wheel zoom image or workspace view when ctrl or alt is held
+
+function setViewZoom(next) {
+  viewZoom = clamp(next, 0.25, 2.5);
+  $('#btnViewReset').textContent = `${Math.round(viewZoom * 100)}%`;
+  draw();
+}
 
 mainCanvas.addEventListener('wheel', (e) => {
   if (!img || videoMode) return;
   e.preventDefault();
+  if (e.ctrlKey || e.altKey) {
+    const factor = Math.exp(-e.deltaY * 0.0016);
+    setViewZoom(viewZoom * factor);
+    return;
+  }
   const pt = getPointerCss(e);
   const f = screenToFrame(pt.x, pt.y);
   const factor = Math.exp(-e.deltaY * 0.0014);
@@ -1013,127 +1021,22 @@ async function grabCurrentVideoFrame() {
 
 $('#btnGrabFrame').addEventListener('click', grabCurrentVideoFrame);
 
-// game tags and episode number controls
-
-function renderTags() {
-  const list = $('#tagList');
-  list.innerHTML = '';
-
-  const noneBtn = document.createElement('button');
-  noneBtn.type = 'button';
-  noneBtn.className = `tag-btn${store.activeTag === '' ? ' active' : ''}`;
-  noneBtn.textContent = 'None';
-  noneBtn.addEventListener('click', () => selectTag(''));
-  list.appendChild(noneBtn);
-
-  for (const tag of store.tags) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = `tag-btn${store.activeTag === tag ? ' active' : ''}`;
-    btn.textContent = tag;
-    btn.addEventListener('click', () => selectTag(tag));
-    list.appendChild(btn);
-  }
-
-  renderTagManager();
-}
-
-function renderTagManager() {
-  const wrap = $('#tagManageList');
-  wrap.innerHTML = '';
-  store.tags.forEach((tag, idx) => {
-    const row = document.createElement('div');
-    row.className = 'tag-manage-row';
-
-    const input = document.createElement('input');
-    input.type = 'text';
-    input.maxLength = 16;
-    input.value = tag;
-    input.addEventListener('change', () => {
-      const cleaned = input.value.trim().replace(/[^a-zA-Z0-9_-]/g, '');
-      if (!cleaned || (cleaned !== tag && store.tags.includes(cleaned))) {
-        input.value = tag;
-        return;
-      }
-      const prevEp = store.episodes[tag] ?? '';
-      store.tags[idx] = cleaned;
-      delete store.episodes[tag];
-      store.episodes[cleaned] = prevEp;
-      if (store.activeTag === tag) store.activeTag = cleaned;
-      saveStore();
-      renderTags();
-      updateFilename();
-    });
-
-    const del = document.createElement('button');
-    del.type = 'button';
-    del.className = 'tag-del';
-    del.textContent = '×';
-    del.title = 'Remove tag';
-    del.addEventListener('click', () => {
-      store.tags.splice(idx, 1);
-      if (store.activeTag === tag) store.activeTag = store.tags[0] || '';
-      saveStore();
-      selectTag(store.activeTag);
-      renderTags();
-    });
-
-    row.appendChild(input);
-    row.appendChild(del);
-    wrap.appendChild(row);
-  });
-}
-
-function selectTag(tag) {
-  store.activeTag = tag;
-  $('#inputEp').value = store.episodes[tag] ?? '';
-  saveStore();
-  renderTags();
-  updateFilename();
-  draw();
-  scheduleEstimate();
-}
+// episode number controls
 
 function incrementEpisode() {
   const raw = $('#inputEp').value.trim();
   const num = parseInt(raw, 10);
   const next = Number.isFinite(num) ? String(num + 1) : '1';
   $('#inputEp').value = next;
-  store.episodes[store.activeTag] = next;
+  store.episode = next;
   saveStore();
   updateFilename();
   draw();
   scheduleEstimate();
 }
 
-$('#btnEditTags').addEventListener('click', () => {
-  const ed = $('#tagEditor');
-  ed.hidden = !ed.hidden;
-  $('#btnEditTags').textContent = ed.hidden ? 'Edit tags' : 'Done';
-});
-
-$('#btnAddTag').addEventListener('click', () => {
-  const input = $('#inputNewTag');
-  const cleaned = input.value.trim().replace(/[^a-zA-Z0-9_-]/g, '');
-  if (!cleaned) return;
-  if (!store.tags.includes(cleaned)) {
-    store.tags.push(cleaned);
-    store.episodes[cleaned] = store.episodes[cleaned] ?? '1';
-    saveStore();
-  }
-  input.value = '';
-  selectTag(cleaned);
-});
-
-$('#inputNewTag').addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') {
-    e.preventDefault();
-    $('#btnAddTag').click();
-  }
-});
-
 $('#inputEp').addEventListener('input', (e) => {
-  store.episodes[store.activeTag] = e.target.value.trim();
+  store.episode = e.target.value.trim();
   saveStore();
   updateFilename();
   draw();
@@ -1150,14 +1053,18 @@ $('#chkAutoPlus').addEventListener('change', (e) => {
 
 // export jpeg under 2 mb and copy png to clipboard
 
+function formatTimestamp() {
+  const n = new Date();
+  const p = (v) => String(v).padStart(2, '0');
+  return `${n.getFullYear()}-${p(n.getMonth() + 1)}-${p(n.getDate())}_${p(n.getHours())}-${p(n.getMinutes())}-${p(n.getSeconds())}`;
+}
+
 function buildFilename() {
-  const ep = getEpisodeText().replace(/[^a-zA-Z0-9_-]/g, '');
-  const prefix = store.activeTag ? store.activeTag : 'thumbnail';
-  return ep ? `${prefix}_${ep}.jpg` : `${prefix}.jpg`;
+  return `thumbnail_${formatTimestamp()}.jpg`;
 }
 
 function updateFilename() {
-  $('#filenamePreview').textContent = buildFilename();
+  $('#filenamePreview').textContent = 'thumbnail_YYYY-MM-DD_HH-MM-SS.jpg';
 }
 
 async function renderExportCanvas() {
@@ -1296,6 +1203,10 @@ $('#btnYtGuide').addEventListener('click', () => {
   draw();
 });
 
+$('#btnViewOut').addEventListener('click', () => setViewZoom(viewZoom * 0.85));
+$('#btnViewIn').addEventListener('click', () => setViewZoom(viewZoom * 1.18));
+$('#btnViewReset').addEventListener('click', () => setViewZoom(1));
+
 $('#btnDownload').addEventListener('click', downloadJpeg);
 $('#btnCopy').addEventListener('click', copyPngToClipboard);
 
@@ -1391,8 +1302,7 @@ new ResizeObserver(() => draw()).observe($('#canvasWrap'));
 
 // initial ui sync
 
-renderTags();
-$('#inputEp').value = store.episodes[store.activeTag] ?? '';
+$('#inputEp').value = store.episode;
 updateFilename();
 updateReadouts();
 draw();

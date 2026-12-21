@@ -57,15 +57,6 @@
       <section class="panel-section">
         <div class="section-head">
           <span class="section-label">Episode Stamp</span>
-          <button type="button" class="link-btn" id="btnEditTags">Edit tags</button>
-        </div>
-        <div class="tag-list" id="tagList"></div>
-        <div class="tag-editor" id="tagEditor" hidden>
-          <div class="tag-add-row">
-            <input type="text" id="inputNewTag" maxlength="16" placeholder="New tag e.g. GI">
-            <button type="button" class="btn secondary" id="btnAddTag">Add</button>
-          </div>
-          <div class="tag-manage-list" id="tagManageList"></div>
         </div>
         <div class="ep-row">
           <div class="ep-input-wrap">
@@ -118,6 +109,11 @@
           <span>Drop image or video</span>
         </div>
         <div class="stage-status" id="stageStatus"></div>
+        <div class="view-zoom-bar" id="viewZoomBar">
+          <button type="button" class="vz-btn" id="btnViewOut" title="Zoom out workspace view">−</button>
+          <button type="button" class="vz-val" id="btnViewReset" title="Reset workspace view zoom">100%</button>
+          <button type="button" class="vz-btn" id="btnViewIn" title="Zoom in workspace view">+</button>
+        </div>
       </div>
 
       <div class="video-dock" id="videoDock" hidden>
