@@ -15,8 +15,10 @@ const videoEl = $('#videoEl');
 let img = null;
 let imgUrl = null;
 let videoUrl = null;
-let videoMode = false;
+let videoActive = false;
+let videoInitDone = false;
 let videoError = false;
+let videoRaf = 0;
 let fontReady = false;
 
 // transform state in 1920x1080 frame coordinates
@@ -73,27 +75,49 @@ ensureFont().then(() => {
   scheduleEstimate();
 });
 
+// active media helpers for image or live video
+
+function getActiveMedia() {
+  if (img) return img;
+  if (videoActive && !videoError && videoEl.readyState >= 2 && videoEl.videoWidth > 0 && videoEl.videoHeight > 0) {
+    return videoEl;
+  }
+  return null;
+}
+
+function getMediaSize() {
+  if (img) return { w: img.naturalWidth || img.width, h: img.naturalHeight || img.height };
+  if (videoActive && !videoError && videoEl.videoWidth > 0 && videoEl.videoHeight > 0) {
+    return { w: videoEl.videoWidth, h: videoEl.videoHeight };
+  }
+  return null;
+}
+
 // geometry helpers for free transform
 
 function baseScale() {
-  if (!img) return 1;
-  return Math.max(FRAME_W / img.width, FRAME_H / img.height);
+  const sz = getMediaSize();
+  if (!sz) return 1;
+  return Math.max(FRAME_W / sz.w, FRAME_H / sz.h);
 }
 
 function fitScaleForAngle(angleDeg) {
-  if (!img) return 1;
+  const sz = getMediaSize();
+  if (!sz) return 1;
   const rad = (angleDeg * Math.PI) / 180;
   const c = Math.abs(Math.cos(rad));
   const s = Math.abs(Math.sin(rad));
   const needW = FRAME_W * c + FRAME_H * s;
   const needH = FRAME_W * s + FRAME_H * c;
-  const totalScale = Math.max(needW / img.width, needH / img.height);
+  const totalScale = Math.max(needW / sz.w, needH / sz.h);
   return totalScale / baseScale();
 }
 
 function imgDisplaySize() {
+  const sz = getMediaSize();
+  if (!sz) return { w: FRAME_W, h: FRAME_H };
   const s = baseScale() * tf.scale;
-  return { w: img.width * s, h: img.height * s };
+  return { w: sz.w * s, h: sz.h * s };
 }
 
 function normalizeAngle(deg) {
@@ -168,7 +192,7 @@ function getTransformHandlesScreen() {
 }
 
 function hitTest(sx, sy) {
-  if (!img || videoMode) return { mode: 'none' };
+  if (!getActiveMedia()) return { mode: 'none' };
   const f = screenToFrame(sx, sy);
   const loc = frameToLocal(f.x, f.y);
   const { w, h } = imgDisplaySize();
@@ -233,7 +257,7 @@ function resetTransform() {
 }
 
 function fitToFrame() {
-  if (!img) return;
+  if (!getActiveMedia()) return;
   tf.tx = 0;
   tf.ty = 0;
   tf.scale = fitScaleForAngle(tf.angle);
@@ -243,7 +267,7 @@ function fitToFrame() {
 }
 
 function applyHideUi() {
-  if (!img) return;
+  if (!getActiveMedia()) return;
   tf.tx = 0;
   tf.ty = 0;
   tf.scale = fitScaleForAngle(tf.angle) * 1.22;
@@ -253,7 +277,7 @@ function applyHideUi() {
 }
 
 function rotateBy(delta) {
-  if (!img) return;
+  if (!getActiveMedia()) return;
   tf.angle = normalizeAngle(Math.round(tf.angle + delta));
   updateReadouts();
   draw();
@@ -264,9 +288,9 @@ function updateReadouts() {
   $('#readScale').textContent = `${Math.round(tf.scale * 100)}%`;
   const a = Math.round(tf.angle * 10) / 10;
   $('#readAngle').textContent = `${Object.is(a, -0) ? 0 : a}°`;
-  const hasImg = Boolean(img);
-  $('#btnDownload').disabled = !hasImg;
-  $('#btnCopy').disabled = !hasImg;
+  const hasMedia = Boolean(getActiveMedia());
+  $('#btnDownload').disabled = !hasMedia;
+  $('#btnCopy').disabled = !hasMedia;
 }
 
 // episode number stamp renderer in 1920x1080 space
@@ -373,7 +397,8 @@ function drawYoutubeGuide(targetCtx) {
 function renderFrame(targetCtx, includeGuide) {
   targetCtx.fillStyle = '#000000';
   targetCtx.fillRect(0, 0, FRAME_W, FRAME_H);
-  if (!img) return;
+  const media = getActiveMedia();
+  if (!media) return;
 
   const { w, h } = imgDisplaySize();
   targetCtx.save();
@@ -381,7 +406,7 @@ function renderFrame(targetCtx, includeGuide) {
   targetCtx.rotate((tf.angle * Math.PI) / 180);
   targetCtx.imageSmoothingEnabled = true;
   targetCtx.imageSmoothingQuality = 'high';
-  targetCtx.drawImage(img, -w / 2, -h / 2, w, h);
+  targetCtx.drawImage(media, -w / 2, -h / 2, w, h);
   targetCtx.restore();
 
   drawEpisodeStamp(targetCtx);
@@ -395,7 +420,7 @@ function renderFrame(targetCtx, includeGuide) {
 function drawMiniPreview() {
   miniCtx.setTransform(1, 0, 0, 1, 0, 0);
   miniCtx.clearRect(0, 0, miniCanvas.width, miniCanvas.height);
-  if (!img) {
+  if (!getActiveMedia()) {
     miniCtx.fillStyle = '#090a0d';
     miniCtx.fillRect(0, 0, miniCanvas.width, miniCanvas.height);
     return;
@@ -423,10 +448,10 @@ function draw() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, view.w, view.h);
 
-  const hasContent = Boolean(img) || videoMode;
-  $('#emptyState').hidden = hasContent;
+  const media = getActiveMedia();
+  $('#emptyState').hidden = Boolean(media) || videoActive;
 
-  if (!img) {
+  if (!media) {
     $('#stageStatus').textContent = '';
     drawMiniPreview();
     return;
@@ -443,7 +468,7 @@ function draw() {
   view.ox = (view.w - fw) / 2;
   view.oy = (view.h - fh) / 2;
 
-  // draw full transformed image extending outside the 1920x1080 frame
+  // draw full transformed media extending outside the 1920x1080 frame
   const { w, h } = imgDisplaySize();
   ctx.save();
   ctx.translate(view.ox, view.oy);
@@ -452,7 +477,7 @@ function draw() {
   ctx.rotate((tf.angle * Math.PI) / 180);
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(img, -w / 2, -h / 2, w, h);
+  ctx.drawImage(media, -w / 2, -h / 2, w, h);
   ctx.restore();
 
   // dim cropped out area outside 1920x1080 frame
@@ -570,7 +595,7 @@ function getPointerCss(e) {
 function applyMoveSnapping(nextTx, nextTy, disableSnap) {
   snapGuides.v = null;
   snapGuides.h = null;
-  if (disableSnap || !img) return { tx: nextTx, ty: nextTy };
+  if (disableSnap || !getActiveMedia()) return { tx: nextTx, ty: nextTy };
 
   const threshold = 10 / Math.max(0.25, view.k);
   let tx = nextTx;
@@ -623,7 +648,7 @@ function applyMoveSnapping(nextTx, nextTy, disableSnap) {
 }
 
 mainCanvas.addEventListener('pointerdown', (e) => {
-  if (!img || videoMode || e.button !== 0) return;
+  if (!getActiveMedia() || e.button !== 0) return;
   const pt = getPointerCss(e);
   const hit = hitTest(pt.x, pt.y);
   if (hit.mode === 'none') return;
@@ -669,7 +694,7 @@ mainCanvas.addEventListener('pointerdown', (e) => {
 });
 
 mainCanvas.addEventListener('pointermove', (e) => {
-  if (!img || videoMode) return;
+  if (!getActiveMedia()) return;
   const pt = getPointerCss(e);
 
   if (!drag) {
@@ -747,7 +772,7 @@ function setViewZoom(next) {
 }
 
 mainCanvas.addEventListener('wheel', (e) => {
-  if (!img || videoMode) return;
+  if (!getActiveMedia()) return;
   e.preventDefault();
   if (e.ctrlKey || e.altKey) {
     const factor = Math.exp(-e.deltaY * 0.0016);
@@ -798,10 +823,10 @@ function loadImageFile(file) {
   const nextUrl = URL.createObjectURL(file);
   const nextImg = new Image();
   nextImg.onload = () => {
+    closeVideo();
     revokeImageUrl();
     imgUrl = nextUrl;
     img = nextImg;
-    setVideoView(false);
     resetTransform();
     updateFilename();
   };
@@ -812,49 +837,60 @@ function loadImageFile(file) {
   nextImg.src = nextUrl;
 }
 
+function stopVideoLoop() {
+  if (videoRaf) {
+    cancelAnimationFrame(videoRaf);
+    videoRaf = 0;
+  }
+}
+
+function startVideoLoop() {
+  stopVideoLoop();
+  const step = () => {
+    if (!videoActive || videoEl.paused || videoEl.ended) {
+      videoRaf = 0;
+      return;
+    }
+    draw();
+    updateVideoTimeUi();
+    videoRaf = requestAnimationFrame(step);
+  };
+  videoRaf = requestAnimationFrame(step);
+}
+
 function loadVideoFile(file) {
   if (!file) return;
+  stopVideoLoop();
+  revokeImageUrl();
+  img = null;
   revokeVideoUrl();
   videoUrl = URL.createObjectURL(file);
+  videoActive = true;
+  videoInitDone = false;
   videoError = false;
   $('#videoNote').classList.remove('error');
-  $('#videoNote').textContent = 'Chrome and Firefox can slightly darken frames grabbed from video. Use VLC + Ctrl+V for exact color.';
+  $('#videoNote').textContent = 'Chrome and Firefox can slightly darken frames from video. Use VLC + Ctrl+V for exact color.';
 
   videoEl.pause();
   videoEl.src = videoUrl;
   videoEl.load();
 
   $('#videoDock').hidden = false;
-  setVideoView(true);
-  updateVideoToggleBtn();
-}
-
-function setVideoView(active) {
-  videoMode = active && Boolean(videoUrl);
-  $('#videoLayer').hidden = !videoMode;
-  updateVideoToggleBtn();
+  updateReadouts();
   draw();
 }
 
-function updateVideoToggleBtn() {
-  const btn = $('#btnVidToggle');
-  if (!videoUrl || !img) {
-    btn.hidden = true;
-    return;
-  }
-  btn.hidden = false;
-  btn.textContent = videoMode ? 'View Canvas' : 'View Video';
-}
-
 function closeVideo() {
+  stopVideoLoop();
   videoEl.pause();
   videoEl.removeAttribute('src');
   videoEl.load();
   revokeVideoUrl();
-  videoMode = false;
+  videoActive = false;
+  videoInitDone = false;
   videoError = false;
-  $('#videoLayer').hidden = true;
   $('#videoDock').hidden = true;
+  updateReadouts();
   draw();
 }
 
@@ -901,17 +937,53 @@ videoEl.addEventListener('loadedmetadata', () => {
   $('#btnVidPlay').textContent = 'Play';
 });
 
+videoEl.addEventListener('loadeddata', () => {
+  if (!videoActive) return;
+  if (!videoInitDone) {
+    videoInitDone = true;
+    resetTransform();
+    updateFilename();
+  } else {
+    draw();
+    scheduleEstimate();
+  }
+});
+
+videoEl.addEventListener('seeked', () => {
+  if (!videoActive) return;
+  updateVideoTimeUi();
+  draw();
+  scheduleEstimate();
+});
+
 videoEl.addEventListener('timeupdate', updateVideoTimeUi);
-videoEl.addEventListener('play', () => { $('#btnVidPlay').textContent = 'Pause'; });
-videoEl.addEventListener('pause', () => { $('#btnVidPlay').textContent = 'Play'; });
+videoEl.addEventListener('play', () => {
+  $('#btnVidPlay').textContent = 'Pause';
+  startVideoLoop();
+});
+videoEl.addEventListener('pause', () => {
+  $('#btnVidPlay').textContent = 'Play';
+  stopVideoLoop();
+  draw();
+  scheduleEstimate();
+});
+videoEl.addEventListener('ended', () => {
+  $('#btnVidPlay').textContent = 'Play';
+  stopVideoLoop();
+  draw();
+  scheduleEstimate();
+});
 
 videoEl.addEventListener('error', () => {
   if (!videoUrl) return;
+  stopVideoLoop();
   videoError = true;
   const msg = 'This video codec or format cannot play in the browser. Take a screenshot in VLC and press Ctrl+V instead.';
   $('#videoNote').textContent = msg;
   $('#videoNote').classList.add('error');
   toast(msg, 5000);
+  updateReadouts();
+  draw();
 });
 
 $('#btnVidPlay').addEventListener('click', () => {
@@ -930,10 +1002,7 @@ $('#vidSeek').addEventListener('input', (e) => {
   if (!videoUrl || videoError || !Number.isFinite(videoEl.duration)) return;
   const frac = Number(e.target.value) / 1000;
   videoEl.currentTime = frac * videoEl.duration;
-});
-
-$('#btnVidToggle').addEventListener('click', () => {
-  setVideoView(!videoMode);
+  updateVideoTimeUi();
 });
 
 $('#btnVidClose').addEventListener('click', closeVideo);
@@ -963,34 +1032,6 @@ function waitForVideoFrameReady() {
   });
 }
 
-async function grabCurrentVideoFrame() {
-  if (!videoUrl) return;
-  videoEl.pause();
-  try {
-    await waitForVideoFrameReady();
-  } catch {
-    toast('Video frame is not ready yet. If the codec is unsupported, take a screenshot in VLC and press Ctrl+V.', 4500);
-    return;
-  }
-
-  const cap = document.createElement('canvas');
-  cap.width = videoEl.videoWidth;
-  cap.height = videoEl.videoHeight;
-  const capCtx = cap.getContext('2d', { colorSpace: 'srgb' });
-  capCtx.drawImage(videoEl, 0, 0, cap.width, cap.height);
-
-  cap.toBlob((blob) => {
-    if (!blob) {
-      toast('Could not grab frame from video.');
-      return;
-    }
-    loadImageFile(blob);
-    toast('Frame grabbed to 1920x1080 canvas.');
-  }, 'image/png');
-}
-
-$('#btnGrabFrame').addEventListener('click', grabCurrentVideoFrame);
-
 // episode number input
 
 $('#inputEp').addEventListener('input', () => {
@@ -1016,6 +1057,10 @@ function updateFilename() {
 
 async function renderExportCanvas() {
   await ensureFont();
+  if (videoActive) {
+    videoEl.pause();
+    await waitForVideoFrameReady();
+  }
   const ex = document.createElement('canvas');
   ex.width = FRAME_W;
   ex.height = FRAME_H;
@@ -1042,23 +1087,33 @@ function formatBytes(bytes) {
 
 function scheduleEstimate() {
   clearTimeout(estTimer);
-  if (!img) {
-    $('#sizeEst').textContent = '—';
+  if (!getActiveMedia() || (videoActive && !videoEl.paused)) {
+    if (!getActiveMedia()) $('#sizeEst').textContent = '—';
     return;
   }
   estTimer = setTimeout(async () => {
-    if (!img) return;
-    const ex = await renderExportCanvas();
-    const { blob, quality } = await encodeJpegUnderLimit(ex);
-    if (blob) {
-      $('#sizeEst').textContent = `~${formatBytes(blob.size)} · Q${Math.round(quality * 100)}`;
+    if (!getActiveMedia()) return;
+    try {
+      const ex = await renderExportCanvas();
+      const { blob, quality } = await encodeJpegUnderLimit(ex);
+      if (blob) {
+        $('#sizeEst').textContent = `~${formatBytes(blob.size)} · Q${Math.round(quality * 100)}`;
+      }
+    } catch {
+      // skip estimate if video frame is not ready yet
     }
   }, 260);
 }
 
 async function downloadJpeg() {
-  if (!img) return;
-  const ex = await renderExportCanvas();
+  if (!getActiveMedia()) return;
+  let ex;
+  try {
+    ex = await renderExportCanvas();
+  } catch {
+    toast('Video frame is not ready yet.');
+    return;
+  }
   const { blob, quality } = await encodeJpegUnderLimit(ex);
   if (!blob) {
     toast('Failed to export JPEG.');
@@ -1077,7 +1132,7 @@ async function downloadJpeg() {
 }
 
 async function copyPngToClipboard() {
-  if (!img) return;
+  if (!getActiveMedia()) return;
   const canCheck = typeof ClipboardItem !== 'undefined' && typeof ClipboardItem.supports === 'function';
   if (typeof ClipboardItem === 'undefined' || !navigator.clipboard?.write || (canCheck && !ClipboardItem.supports('image/png'))) {
     toast('Clipboard image copy is not supported in this browser.');
@@ -1213,23 +1268,27 @@ window.addEventListener('keydown', (e) => {
     return;
   }
 
-  // video scrubber arrow key nudge and space play pause
-  if (videoMode) {
-    if (e.key === 'ArrowLeft') {
+  // video frame step and play pause shortcuts work anytime a video is loaded
+  if (videoActive) {
+    if (e.key === ',') {
       e.preventDefault();
       nudgeVideo(e.shiftKey ? -1 : -1 / 30);
-    } else if (e.key === 'ArrowRight') {
+      return;
+    }
+    if (e.key === '.') {
       e.preventDefault();
       nudgeVideo(e.shiftKey ? 1 : 1 / 30);
-    } else if (e.key === ' ') {
+      return;
+    }
+    if (e.key === ' ') {
       e.preventDefault();
       $('#btnVidPlay').click();
+      return;
     }
-    return;
   }
 
   // canvas arrow key nudge
-  if (img && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+  if (getActiveMedia() && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
     e.preventDefault();
     const step = e.shiftKey ? 20 : 2;
     if (e.key === 'ArrowUp') tf.ty -= step;

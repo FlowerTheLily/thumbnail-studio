@@ -8,7 +8,7 @@
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32.png">
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./style.css?v=3">
 </head>
 <body>
   <div class="app">
@@ -91,9 +91,7 @@
     <main class="stage" id="stage">
       <div class="canvas-wrap" id="canvasWrap">
         <canvas id="mainCanvas"></canvas>
-        <div class="video-layer" id="videoLayer" hidden>
-          <video id="videoEl" playsinline preload="metadata"></video>
-        </div>
+        <video id="videoEl" playsinline preload="auto" hidden></video>
         <div class="empty-state" id="emptyState">
           <div class="empty-title">Drop an image or video</div>
           <div class="empty-sub">Paste anywhere with Ctrl+V · PNG, JPG, WebP, MP4, WebM, MOV, MKV</div>
@@ -112,16 +110,14 @@
       <div class="video-dock" id="videoDock" hidden>
         <div class="video-controls">
           <button type="button" class="btn secondary compact" id="btnVidPlay">Play</button>
-          <button type="button" class="btn secondary compact" id="btnVidPrev" title="Previous frame Left arrow">−1f</button>
-          <button type="button" class="btn secondary compact" id="btnVidNext" title="Next frame Right arrow">+1f</button>
+          <button type="button" class="btn secondary compact" id="btnVidPrev" title="Previous frame ,">−1f</button>
+          <button type="button" class="btn secondary compact" id="btnVidNext" title="Next frame .">+1f</button>
           <input type="range" id="vidSeek" min="0" max="1000" value="0" step="1">
           <span class="vid-time" id="vidTime">00:00 / 00:00</span>
-          <button type="button" class="btn primary compact" id="btnGrabFrame">Grab Frame</button>
-          <button type="button" class="btn secondary compact" id="btnVidToggle" hidden>View Canvas</button>
           <button type="button" class="btn secondary compact" id="btnVidClose" title="Close video">×</button>
         </div>
         <div class="video-note" id="videoNote">
-          Chrome and Firefox can slightly darken frames grabbed from video. Use VLC + Ctrl+V for exact color.
+          Chrome and Firefox can slightly darken frames from video. Use VLC + Ctrl+V for exact color.
         </div>
       </div>
     </main>
@@ -129,6 +125,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="./app.js"></script>
+  <script src="./app.js?v=3"></script>
 </body>
 </html>
